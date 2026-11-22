@@ -818,6 +818,8 @@ type persistConn struct {
 	bodyReadCh chan bool             // per-connection body completion notification
 	isProxy    bool
 
+	responseHeaderTimer *time.Timer
+
 	lk                   sync.Mutex // guards following 3 fields
 	numExpectedResponses int
 	broken               bool // an error has happened on this connection; marked broken so it's not reused.
@@ -1097,7 +1099,18 @@ WaitResponse:
 				break WaitResponse
 			}
 			if d := pc.t.ResponseHeaderTimeout; d > 0 {
-				respHeaderTimer = time.NewTimer(d)
+				if pc.responseHeaderTimer == nil {
+					pc.responseHeaderTimer = time.NewTimer(d)
+				} else {
+					if !pc.responseHeaderTimer.Stop() {
+						select {
+						case <-pc.responseHeaderTimer.C:
+						default:
+						}
+					}
+					pc.responseHeaderTimer.Reset(d)
+				}
+				respHeaderTimer = pc.responseHeaderTimer
 				respHeaderTicker = respHeaderTimer.C
 			}
 		case <-pconnDeadCh:
