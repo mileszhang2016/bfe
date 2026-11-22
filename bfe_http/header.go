@@ -88,11 +88,18 @@ func (h Header) Write(w io.Writer) error {
 }
 
 func (h Header) Clone() Header {
+	valueCount := 0
+	for _, vv := range h {
+		valueCount += len(vv)
+	}
+
 	h2 := make(Header, len(h))
+	values := make([]string, 0, valueCount)
 	for k, vv := range h {
-		vv2 := make([]string, len(vv))
-		copy(vv2, vv)
-		h2[k] = vv2
+		start := len(values)
+		values = append(values, vv...)
+		end := len(values)
+		h2[k] = values[start:end:end]
 	}
 	return h2
 }

@@ -545,12 +545,21 @@ func (p *ReverseProxy) clusterInvoke(srv *BfeServer, cluster *bfe_cluster.BfeClu
 }
 
 // sendResponse send http response to client.
+func copyResponseHeader(rw bfe_http.ResponseWriter, src bfe_http.Header) {
+	if resp, ok := rw.(*response); ok && !resp.calledHeader && !resp.wroteHeader && len(resp.handlerHeader) == 0 {
+		bfe_http.CopyHeader(resp.handlerHeader, src)
+		resp.cw.header = resp.handlerHeader
+		return
+	}
+	bfe_http.CopyHeader(rw.Header(), src)
+}
+
 func (p *ReverseProxy) sendResponse(rw bfe_http.ResponseWriter, res *bfe_http.Response,
 	flushInterval time.Duration, cancelOnClientClose bool) error {
 	// prepare SignCalculator for response
 	p.prepareSigner(rw, res)
 
-	bfe_http.CopyHeader(rw.Header(), res.Header)
+	copyResponseHeader(rw, res.Header)
 
 	// note: writeheader don't guarantee send header
 	rw.WriteHeader(res.StatusCode)

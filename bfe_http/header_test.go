@@ -227,6 +227,29 @@ var testHeader = Header{
 
 var buf bytes.Buffer
 
+func TestHeaderCloneAppendIndependent(t *testing.T) {
+	src := Header{"A": {"1"}, "B": {"2"}, "C": {"3", "4"}}
+	clone := src.Clone()
+	clone["A"] = append(clone["A"], "changed")
+	clone["B"] = append(clone["B"], "changed")
+	if got := src["A"][0]; got != "1" {
+		t.Errorf("source A changed to %q", got)
+	}
+	if got := clone["B"][0]; got != "2" {
+		t.Errorf("clone B = %q, want 2", got)
+	}
+	if got := clone["C"][1]; got != "4" {
+		t.Errorf("clone C[1] = %q, want 4", got)
+	}
+}
+
+func BenchmarkHeaderClone(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = testHeader.Clone()
+	}
+}
+
 func BenchmarkHeaderWriteSubsetSort(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {

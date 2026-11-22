@@ -51,6 +51,26 @@ func (w *countingWriter) Write(p []byte) (int, error) {
 	return w.Buffer.Write(p)
 }
 
+func TestCopyResponseHeaderAvoidsSecondClone(t *testing.T) {
+	dst := &response{handlerHeader: make(bfe_http.Header)}
+	src := bfe_http.Header{"Content-Type": {"text/plain"}, "X-Multi": {"one", "two"}}
+	copyResponseHeader(dst, src)
+
+	if dst.calledHeader {
+		t.Fatal("HTTP/1.1 response header was marked as externally accessed")
+	}
+	if dst.cw.header == nil {
+		t.Fatal("HTTP/1.1 response header was not installed for the chunk writer")
+	}
+	dst.handlerHeader["Content-Type"][0] = "application/json"
+	if got := src["Content-Type"][0]; got != "text/plain" {
+		t.Errorf("source header changed to %q", got)
+	}
+	if got := dst.handlerHeader["X-Multi"][1]; got != "two" {
+		t.Errorf("multi-value header = %q, want two", got)
+	}
+}
+
 func TestChunkWriterFlushesExplicitly(t *testing.T) {
 	dst := &countingWriter{}
 	res := &response{

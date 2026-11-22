@@ -485,11 +485,11 @@ func (r *Reader) ReadMIMEHeaderAndKeys() (MIMEHeader, MIMEKeys, error) {
 	// large one ahead of time which we'll cut up into smaller
 	// slices. If this isn't big enough later, we allocate small ones.
 	var strs []string
-	hint := r.upcomingHeaderNewlines()
+	hint, complete := r.upcomingHeaderNewlines()
 	if hint > 0 {
-		// Note: Avoid additional allocations caused by header
-		// modification from application layer
-		hint += 10
+		if !complete {
+			hint += 10
+		}
 		strs = make([]string, hint)
 	}
 
@@ -546,25 +546,23 @@ func (r *Reader) ReadMIMEHeaderAndKeys() (MIMEHeader, MIMEKeys, error) {
 
 // upcomingHeaderNewlines returns an approximation of the number of newlines
 // that will be in this header. If it gets confused, it returns 0.
-func (r *Reader) upcomingHeaderNewlines() (n int) {
+func (r *Reader) upcomingHeaderNewlines() (n int, complete bool) {
 	// Try to determine the 'hint' size.
 	r.R.Peek(1) // force a buffer load if empty
 	s := r.R.Buffered()
 	if s == 0 {
-		return
+		return 0, false
 	}
 	peek, _ := r.R.Peek(s)
 	for len(peek) > 0 {
 		i := bytes.IndexByte(peek, '\n')
 		if i < 3 {
-			// Not present (-1) or found within the next few bytes,
-			// implying we're at the end ("\r\n\r\n" or "\n\n")
-			return
+			return n, i >= 0
 		}
 		n++
 		peek = peek[i+1:]
 	}
-	return
+	return n, false
 }
 
 // CanonicalMIMEHeaderKey returns the canonical format of the
