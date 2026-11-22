@@ -92,6 +92,31 @@ func TestNewRequestNilSession(t *testing.T) {
 	}
 }
 
+func TestResetRequestClearsState(t *testing.T) {
+	first := &bfe_http.Request{Method: "GET", Header: bfe_http.Header{"Accept": {"text/event-stream"}}}
+	req := NewRequest(first, nil, NewRequestStat(time.Now()), nil, nil)
+	req.SetContext("key", "value")
+	req.AddTags("tag", []string{"value"})
+	req.LogId = "old-log"
+	req.ReqBody = []byte("old-body")
+	req.Query = map[string][]string{"old": {"value"}}
+
+	second := &bfe_http.Request{Method: "GET", Header: make(bfe_http.Header)}
+	stat := NewRequestStat(time.Now())
+	if got := ResetRequest(req, second, nil, stat, nil, nil); got != req {
+		t.Fatal("ResetRequest did not reuse the request object")
+	}
+	if req.HttpRequest != second || req.Stat != stat {
+		t.Error("request or stat was not reinitialized")
+	}
+	if req.Context != nil || req.Tags.TagTable != nil || req.Query != nil {
+		t.Error("request caches were not cleared")
+	}
+	if req.LogId != "" || req.ReqBody != nil || req.IsSse {
+		t.Error("request state was not cleared")
+	}
+}
+
 // CachedQuery 首次解析后缓存，不随 URL 变化重新解析。
 func TestCachedQuery(t *testing.T) {
 	req := newTestRequest(t, "http://example.org/a?x=1&y=2")

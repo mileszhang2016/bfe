@@ -30,9 +30,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/bfenetworks/go-lib/log"
 	"github.com/bfenetworks/bfe/bfe_bufio"
 	"github.com/bfenetworks/bfe/bfe_http"
+	"github.com/bfenetworks/go-lib/log"
 )
 
 const (
@@ -126,12 +126,19 @@ type response struct {
 }
 
 func newResponse(c *conn, req *bfe_http.Request) *response {
-	w := &response{
-		conn:          c,
-		req:           req,
-		handlerHeader: make(bfe_http.Header),
-		contentLength: -1,
+	if c.response == nil {
+		c.response = &response{}
 	}
+	w := c.response
+	header := w.handlerHeader
+	if header == nil {
+		header = make(bfe_http.Header)
+	} else {
+		for key := range header {
+			delete(header, key)
+		}
+	}
+	*w = response{conn: c, req: req, handlerHeader: header, contentLength: -1}
 	w.cw.res = w
 	w.w = c.server.BufioCache.newBufioWriterSize(&w.cw, bufferBeforeChunkingSize)
 	return w

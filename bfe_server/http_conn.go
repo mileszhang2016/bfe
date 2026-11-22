@@ -92,6 +92,10 @@ type conn struct {
 	buf   *bfe_bufio.ReadWriter // buffered(lr,rwc), reading from bufio->limitReader->sr->rwc
 	reqSN uint32                //number of requests arrived on this connection
 
+	request     *bfe_basic.Request
+	requestStat *bfe_basic.RequestStat
+	response    *response
+
 	mu           sync.Mutex // guards the following
 	clientGone   bool       // if client has disconnected mid-request
 	closeNotifyc chan bool  // made lazily
@@ -191,13 +195,20 @@ func (c *conn) readRequest() (request *bfe_basic.Request, err error) {
 	req.State.SerialNumber = c.reqSN
 	req.State.Conn = c.rwc
 
-	reqStat := bfe_basic.NewRequestStat(req.State.StartTime)
+	reqStat := c.requestStat
+	if reqStat == nil {
+		reqStat = bfe_basic.NewRequestStat(req.State.StartTime)
+		c.requestStat = reqStat
+	} else {
+		*reqStat = bfe_basic.RequestStat{ReadReqStart: req.State.StartTime}
+	}
 	reqStat.ReadReqEnd = time.Now()
 	reqStat.HeaderLenIn = int(req.State.HeaderSize)
 
 	sf := c.server.GetServerConf()
 
-	return bfe_basic.NewRequest(req, c.rwc, reqStat, c.session, sf), nil
+	c.request = bfe_basic.ResetRequest(c.request, req, c.rwc, reqStat, c.session, sf)
+	return c.request, nil
 }
 
 func (c *conn) finalFlush() {

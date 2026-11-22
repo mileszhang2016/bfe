@@ -51,6 +51,40 @@ func (w *countingWriter) Write(p []byte) (int, error) {
 	return w.Buffer.Write(p)
 }
 
+func TestResponseReuseClearsState(t *testing.T) {
+	c := &conn{server: &BfeServer{BufioCache: NewBufioCache()}}
+	firstReq := &bfe_http.Request{Method: "GET"}
+	first := newResponse(c, firstReq)
+	first.handlerHeader.Set("X-Old", "value")
+	first.wroteHeader = true
+	first.wroteContinue = true
+	first.contentLength = 10
+	first.written = 10
+	first.cw.header = first.handlerHeader
+	first.cw.length = 10
+	first.closeAfterReply = true
+	first.handlerDone = true
+	c.server.BufioCache.putBufioWriter(first.w)
+
+	secondReq := &bfe_http.Request{Method: "GET"}
+	second := newResponse(c, secondReq)
+	if second != first {
+		t.Fatal("response object was not reused")
+	}
+	if second.req != secondReq || second.contentLength != -1 {
+		t.Error("response was not reinitialized")
+	}
+	if second.wroteHeader || second.wroteContinue || second.closeAfterReply || second.handlerDone {
+		t.Error("response flags were not cleared")
+	}
+	if second.written != 0 || second.cw.length != 0 || second.cw.header != nil {
+		t.Error("response write state was not cleared")
+	}
+	if len(second.handlerHeader) != 0 {
+		t.Error("response headers were not cleared")
+	}
+}
+
 func TestCopyResponseHeaderAvoidsSecondClone(t *testing.T) {
 	dst := &response{handlerHeader: make(bfe_http.Header)}
 	src := bfe_http.Header{"Content-Type": {"text/plain"}, "X-Multi": {"one", "two"}}

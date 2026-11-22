@@ -109,7 +109,17 @@ type Request struct {
 // NewRequest creates and initializes a new request.
 func NewRequest(request *bfe_http.Request, conn net.Conn, stat *RequestStat,
 	session *Session, svrDataConf ServerDataConfInterface) *Request {
-	fReq := new(Request)
+	return ResetRequest(new(Request), request, conn, stat, session, svrDataConf)
+}
+
+// ResetRequest resets and initializes a request for reuse.
+func ResetRequest(fReq *Request, request *bfe_http.Request, conn net.Conn, stat *RequestStat,
+	session *Session, svrDataConf ServerDataConfInterface) *Request {
+	if fReq == nil {
+		fReq = new(Request)
+	} else {
+		*fReq = Request{}
+	}
 
 	fReq.ErrCode = nil
 	fReq.Connection = conn
@@ -128,10 +138,16 @@ func NewRequest(request *bfe_http.Request, conn net.Conn, stat *RequestStat,
 	fReq.SvrDataConf = svrDataConf
 
 	accValues := strings.ToLower(request.Header.Get("Accept"))
-	for _, item := range strings.Split(accValues, ",") {
-		if strings.TrimSpace(item) == "text/event-stream" {
-			fReq.IsSse = true
-			break
+	if accValues != "" {
+		if !strings.Contains(accValues, ",") {
+			fReq.IsSse = strings.TrimSpace(accValues) == "text/event-stream"
+		} else {
+			for _, item := range strings.Split(accValues, ",") {
+				if strings.TrimSpace(item) == "text/event-stream" {
+					fReq.IsSse = true
+					break
+				}
+			}
 		}
 	}
 
