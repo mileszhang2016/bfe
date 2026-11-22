@@ -97,6 +97,36 @@ func drainBody(t *testing.T, resp *Response) string {
 	return string(body)
 }
 
+func BenchmarkTransportRoundTrip(b *testing.B) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer upstream.Close()
+
+	dr := newDialRecorder(upstream.Listener.Addr().String())
+	tr := &Transport{Dial: dr.dial, MaxIdleConnsPerHost: 4, ResponseHeaderTimeout: time.Second}
+	defer tr.CloseIdleConnections()
+	target, _ := url.Parse("http://backend.test/echo")
+	req := &Request{
+		Method: "GET", URL: target, Host: target.Host, Proto: "HTTP/1.1",
+		ProtoMajor: 1, ProtoMinor: 1, Header: make(Header), State: new(RequestState),
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		resp, err := tr.RoundTrip(req)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+			b.Fatal(err)
+		}
+		if err := resp.Body.Close(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 // TC-01 连接复用：连续两个请求只拨号一次。
 func TestTransportReusesConnection(t *testing.T) {
 	var hits atomic.Int64
@@ -132,6 +162,76 @@ func TestTransportReusesConnection(t *testing.T) {
 	// 拨号目标是 URL 推导出的后端地址，不是 Dial 实际连的 upstream
 	if got, want := dr.lastAddr(), "backend.test:80"; got != want {
 		t.Errorf("dial addr = %q, want %q", got, want)
+	}
+}
+
+func TestTransportRequestBody(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request body: %v", err)
+		}
+		_, _ = w.Write(body)
+	}))
+	defer upstream.Close()
+
+	dr := newDialRecorder(upstream.Listener.Addr().String())
+	tr := &Transport{Dial: dr.dial, MaxIdleConnsPerHost: 4}
+	defer tr.CloseIdleConnections()
+	req := newTransportRequest(t, "http://backend.test/echo")
+	req.Method = "POST"
+	req.Body = io.NopCloser(strings.NewReader("payload"))
+	req.ContentLength = 7
+
+	resp, err := tr.RoundTrip(req)
+	if err != nil {
+		t.Fatalf("RoundTrip failed: %v", err)
+	}
+	if body := drainBody(t, resp); body != "payload" {
+		t.Errorf("response body = %q, want payload", body)
+	}
+}
+
+func TestTransportConcurrentReuse(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer upstream.Close()
+
+	target, _ := url.Parse(upstream.URL)
+	tr := &Transport{MaxIdleConnsPerHost: 32, ResponseHeaderTimeout: 2 * time.Second}
+	defer tr.CloseIdleConnections()
+	const workers = 32
+	const requestsPerWorker = 100
+	errs := make(chan error, workers)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			defer wg.Done()
+			for j := 0; j < requestsPerWorker; j++ {
+				req := &Request{
+					Method: "GET", URL: target, Host: target.Host, Proto: "HTTP/1.1",
+					ProtoMajor: 1, ProtoMinor: 1, Header: make(Header), State: new(RequestState),
+				}
+				resp, err := tr.RoundTrip(req)
+				if err == nil {
+					_, err = io.Copy(io.Discard, resp.Body)
+				}
+				if resp != nil {
+					_ = resp.Body.Close()
+				}
+				if err != nil {
+					errs <- err
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("concurrent RoundTrip failed: %v", err)
 	}
 }
 

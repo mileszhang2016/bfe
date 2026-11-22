@@ -551,12 +551,14 @@ func (t *Transport) dialConn(cm *connectMethod) (*persistConn, error) {
 	pa := cm.proxyAuth()
 
 	pconn := &persistConn{
-		t:        t,
-		cacheKey: cm.key(),
-		conn:     conn,
-		reqch:    make(chan requestAndChan, 1),
-		writech:  make(chan writeRequest, 1),
-		closech:  make(chan struct{}),
+		t:          t,
+		cacheKey:   cm.key(),
+		conn:       conn,
+		reqch:      make(chan requestAndChan, 1),
+		writech:    make(chan writeRequest, 1),
+		closech:    make(chan struct{}),
+		resc:       make(chan responseAndError, 1),
+		bodyReadCh: make(chan bool, 2),
 	}
 
 	switch {
@@ -803,16 +805,18 @@ func (cm *connectMethod) tlsHost() string {
 // persistConn wraps a connection, usually a persistent one
 // (but may be used for non-keep-alive requests as well)
 type persistConn struct {
-	t        *Transport
-	cacheKey string // its connectMethod.String()
-	conn     net.Conn
-	closed   bool                // whether conn has been closed
-	br       *bfe_bufio.Reader   // from conn
-	bw       WriteFlusher        // to conn
-	reqch    chan requestAndChan // written by roundTrip; read by readLoop
-	writech  chan writeRequest   // written by roundTrip; read by writeLoop
-	closech  chan struct{}       // broadcast close when readLoop (TCP connection) closes
-	isProxy  bool
+	t          *Transport
+	cacheKey   string // its connectMethod.String()
+	conn       net.Conn
+	closed     bool                  // whether conn has been closed
+	br         *bfe_bufio.Reader     // from conn
+	bw         WriteFlusher          // to conn
+	reqch      chan requestAndChan   // written by roundTrip; read by readLoop
+	writech    chan writeRequest     // written by roundTrip; read by writeLoop
+	closech    chan struct{}         // broadcast close when readLoop (TCP connection) closes
+	resc       chan responseAndError // per-connection response result, reused across requests
+	bodyReadCh chan bool             // per-connection body completion notification
+	isProxy    bool
 
 	lk                   sync.Mutex // guards following 3 fields
 	numExpectedResponses int
@@ -913,7 +917,7 @@ func (pc *persistConn) readLoop() {
 
 		var waitForBodyRead chan bool
 		if hasBody {
-			waitForBodyRead = make(chan bool, 2)
+			waitForBodyRead = pc.bodyReadCh
 			resp.Body.(*bodyEOFSignal).earlyCloseFn = func() error {
 				// Sending false here sets alive to
 				// false and closes the connection
@@ -1058,18 +1062,30 @@ func (pc *persistConn) roundTrip(req *transportRequest) (resp *Response, err err
 		req.extraHeaders().Set("Accept-Encoding", "gzip")
 	}
 
-	// Write the request concurrently with waiting for a response,
-	// in case the server decides to reply before reading our full
-	// request body.
+	// Requests without a body do not need full-duplex scheduling with writeLoop.
 	writeErrCh := make(chan error, 1)
-	pc.writech <- writeRequest{req, writeErrCh}
+	if req.ContentLength == 0 && len(req.TransferEncoding) == 0 &&
+		(req.Body == nil || req.Body == EofReader) {
+		err := req.Request.write(pc.bw, pc.isProxy, req.extra)
+		if err == nil {
+			err = pc.bw.Flush()
+		}
+		if err != nil {
+			err = WriteRequestError{Err: err}
+			pc.markBroken()
+		}
+		writeErrCh <- err
+	} else {
+		pc.writech <- writeRequest{req, writeErrCh}
+	}
 
-	resc := make(chan responseAndError, 1)
+	resc := pc.resc
 	pc.reqch <- requestAndChan{req.Request, resc, requestedGzip}
 
 	var re responseAndError
 	var pconnDeadCh = pc.closech
 	var failTicker <-chan time.Time
+	var respHeaderTimer *time.Timer
 	var respHeaderTicker <-chan time.Time
 WaitResponse:
 	for {
@@ -1081,13 +1097,8 @@ WaitResponse:
 				break WaitResponse
 			}
 			if d := pc.t.ResponseHeaderTimeout; d > 0 {
-				// Note: The underlying timer created by time.After() is not
-				// recovered by the garbage collector until the timer fires.
-				// For efficiency, we use time.NewTimer() instead of time.After()
-				// and stop the timer if no longer needed.
-				t := time.NewTimer(d)
-				defer t.Stop()
-				respHeaderTicker = t.C
+				respHeaderTimer = time.NewTimer(d)
+				respHeaderTicker = respHeaderTimer.C
 			}
 		case <-pconnDeadCh:
 			// The persist connection is dead. This shouldn't
@@ -1116,6 +1127,9 @@ WaitResponse:
 		}
 	}
 
+	if respHeaderTimer != nil {
+		respHeaderTimer.Stop()
+	}
 	if re.err != nil {
 		pc.t.setReqConn(req.Request, nil)
 	}
