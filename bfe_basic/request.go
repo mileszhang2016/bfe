@@ -120,8 +120,6 @@ func NewRequest(request *bfe_http.Request, conn net.Conn, stat *RequestStat,
 	request.InitBodyBufferTracking()
 	fReq.Stat = stat
 	fReq.Session = session
-	fReq.Context = make(map[interface{}]interface{})
-	fReq.Tags.TagTable = make(map[string][]string)
 
 	if session != nil {
 		fReq.RemoteAddr = session.RemoteAddr
@@ -182,6 +180,9 @@ func (req *Request) AddTags(name string, ntags []string) {
 	if len(ntags) == 0 {
 		return
 	}
+	if req.Tags.TagTable == nil {
+		req.Tags.TagTable = make(map[string][]string)
+	}
 
 	tags := req.Tags.TagTable[name]
 	tags = append(tags, ntags...)
@@ -194,7 +195,7 @@ func (req *Request) GetTags(name string) []string {
 
 // Set user variable by varName and val.
 func (r *Request) SetUsrVariable(varName string, val string) {
-	r.Context[UsrVaraibleNamePrifix+varName] = val
+	r.SetContext(UsrVaraibleNamePrifix+varName, val)
 }
 
 // Get user variable by key.
@@ -212,6 +213,9 @@ func (r *Request) GetUsrVariable(varName string) string {
 }
 
 func (req *Request) SetContext(key, val interface{}) {
+	if req.Context == nil {
+		req.Context = make(map[interface{}]interface{})
+	}
 	req.Context[key] = val
 }
 

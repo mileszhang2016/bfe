@@ -138,7 +138,7 @@ func (e *VarEnv) UsrVarSetStr(name, value string) string {
 
 // UsrVarSetInt 写入 int 型用户变量（原生类型入 Context），返回写入值
 func (e *VarEnv) UsrVarSetInt(name string, value int) int {
-	if e.req != nil && e.req.Context != nil {
+	if e.req != nil {
 		e.req.SetContext(e.usrVarKey(name), value)
 	}
 	return value
@@ -146,7 +146,7 @@ func (e *VarEnv) UsrVarSetInt(name string, value int) int {
 
 // UsrVarSetFloat 写入 float64 型用户变量，返回写入值
 func (e *VarEnv) UsrVarSetFloat(name string, value float64) float64 {
-	if e.req != nil && e.req.Context != nil {
+	if e.req != nil {
 		e.req.SetContext(e.usrVarKey(name), value)
 	}
 	return value
@@ -154,7 +154,7 @@ func (e *VarEnv) UsrVarSetFloat(name string, value float64) float64 {
 
 // UsrVarSetBool 写入 bool 型用户变量，返回写入值
 func (e *VarEnv) UsrVarSetBool(name string, value bool) bool {
-	if e.req != nil && e.req.Context != nil {
+	if e.req != nil {
 		e.req.SetContext(e.usrVarKey(name), value)
 	}
 	return value

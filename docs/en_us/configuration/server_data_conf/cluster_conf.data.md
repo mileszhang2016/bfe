@@ -26,7 +26,7 @@ Note: The following configuration items are located in the namespace `Config[v]`
 | BackendConf.Protocol | String | Protocol of the backend service | N | Default value `http` | Only supports `http`, `https`, `fcgi`, `tcp`, `ws`, `h2c` |
 | BackendConf.TimeoutConnSrv | Integer | Timeout for connecting to the backend, in milliseconds | N | Default value 2000 | >= 0 |
 | BackendConf.TimeoutResponseHeader | Integer | Timeout for reading the response header from the backend, in milliseconds | N | Default value 60000 | >= 0 |
-| BackendConf.MaxIdleConnsPerHost | Integer | Maximum number of idle persistent connections between the BFE instance and each backend | N | Default value 2 | >= 0 |
+| BackendConf.MaxIdleConnsPerHost | Integer | Maximum number of idle persistent connections between the BFE instance and each backend | N | Default value 2 when omitted; explicitly setting 0 disables backend keep-alive | >= 0 |
 | BackendConf.MaxConnsPerHost | Integer | Maximum number of persistent connections between the BFE instance and each backend; 0 means unlimited | N | Default value 0; 0 means no limit | >= 0 |
 | BackendConf.SlowStartTime | Integer | Slow start time for backend instances, in seconds; 0 means disabled | N | Default value 0; 0 means slow start is disabled | >= 0 |
 | BackendConf.RetryLevel | Integer | Request retry level | N | Default value 0; 0: retry when connection to backend fails; 1: retry when connection to backend fails or forwarding GET request fails | Only supports 0 or 1 |

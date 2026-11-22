@@ -5,7 +5,7 @@
             "BackendConf": {
                 "TimeoutConnSrv": 2000,
                 "TimeoutResponseHeader": 50000,
-                "MaxIdleConnsPerHost": 0,
+                "MaxIdleConnsPerHost": 1024,
                 "RetryLevel": 0
             },
             "CheckConf": {
@@ -40,7 +40,7 @@
                 "Protocol": "https",
                 "TimeoutConnSrv": 2000,
                 "TimeoutResponseHeader": 50000,
-                "MaxIdleConnsPerHost": 0,
+                "MaxIdleConnsPerHost": 1024,
                 "RetryLevel": 0
             },
             "CheckConf": {
@@ -85,7 +85,7 @@
                 "Protocol": "h2c",
                 "TimeoutConnSrv": 2000,
                 "TimeoutResponseHeader": 50000,
-                "MaxIdleConnsPerHost": 0,
+                "MaxIdleConnsPerHost": 1024,
                 "RetryLevel": 0
             },
             "CheckConf": {
@@ -120,7 +120,7 @@
                 "Protocol": "fcgi",
                 "TimeoutConnSrv": 2000,
                 "TimeoutResponseHeader": 50000,
-                "MaxIdleConnsPerHost": 0,
+                "MaxIdleConnsPerHost": 1024,
                 "RetryLevel": 0,
                 "FCGIConf": {
                     "EnvVars": {
@@ -160,7 +160,7 @@
             "BackendConf": {
                 "TimeoutConnSrv": 50000,
                 "TimeoutResponseHeader": 50000,
-                "MaxIdleConnsPerHost": 0,
+                "MaxIdleConnsPerHost": 1024,
                 "RetryLevel": 0
             },
             "CheckConf": {

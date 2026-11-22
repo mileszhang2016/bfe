@@ -71,7 +71,7 @@
 | Protocol | string | N | 后端服务的协议；默认 `http` | 仅支持 `http`、`https`、`fcgi`、`tcp`、`ws`、`h2c` |
 | TimeoutConnSrv | integer | N | 连接后端的超时时间，单位毫秒；默认 `2000` | >= 0 |
 | TimeoutResponseHeader | integer | N | 从后端读响应头的超时时间，单位毫秒；默认 `60000` | >= 0 |
-| MaxIdleConnsPerHost | integer | N | BFE 实例与每个后端的最大空闲长连接数；默认 `2` | >= 0 |
+| MaxIdleConnsPerHost | integer | N | BFE 实例与每个后端的最大空闲长连接数；缺省为 `2`，显式设为 `0` 会禁用后端长连接 | >= 0 |
 | MaxConnsPerHost | integer | N | BFE 实例与每个后端的最大长连接数；默认 `0`，表示无限制 | >= 0 |
 | SlowStartTime | integer | N | 后端实例慢启动时间，单位秒；默认 `0`，表示不开启 | >= 0 |
 | RetryLevel | integer | N | 请求重试级别；默认 `0` | `0`：连接后端失败时重试；`1`：连接后端失败、转发 GET 请求失败时均重试 |

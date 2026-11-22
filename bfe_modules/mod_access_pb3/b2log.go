@@ -17,8 +17,8 @@ package mod_access_pb3
 import (
 	"fmt"
 
-	"github.com/bfenetworks/go-lib/log/log4go"
 	"github.com/bfenetworks/bfe-access-pb/b2log"
+	"github.com/bfenetworks/go-lib/log/log4go"
 
 	"google.golang.org/protobuf/proto"
 
@@ -38,15 +38,11 @@ func b2logMsgGen(pbMsg *bfe_access_pb3.BfeLog) ([]byte, error) {
 	// write b2log header
 	b2log.HeaderWrite(buf, msize)
 
-	// marshal pb message to buf
-	rawBytes, err := proto.Marshal(pbMsg)
+	// marshal pb message directly after the header
+	b2logMsg, err := proto.MarshalOptions{}.MarshalAppend(buf[:b2log.HEADER_SIZE], pbMsg)
 	if err != nil {
 		return nil, fmt.Errorf("proto.Marshal():%s", err.Error())
 	}
-	n := copy(buf[b2log.HEADER_SIZE:], rawBytes)
-
-	// get binary log
-	b2logMsg := buf[:b2log.HEADER_SIZE+n]
 
 	return b2logMsg, nil
 }

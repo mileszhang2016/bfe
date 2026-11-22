@@ -163,9 +163,6 @@ func (cw *chunkWriter) Write(p []byte) (n int, err error) {
 	// update total bytes written
 	cw.length += len(p)
 
-	// force flush data
-	cw.flush()
-
 	return
 }
 

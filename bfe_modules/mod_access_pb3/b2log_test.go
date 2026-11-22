@@ -20,6 +20,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/bfenetworks/bfe-access-pb/b2log"
 	bfe_access_pb3 "github.com/bfenetworks/bfe-access-pb/bfe_access_pb"
 )
 
@@ -37,6 +38,16 @@ func TestB2logMsgGen(t *testing.T) {
 		t.Errorf("b2logMsgGen() error: %v", err)
 	}
 	if len(msg) == 0 {
-		t.Error("b2logMsgGen() returns empty msg")
+		t.Fatal("b2logMsgGen() returns empty msg")
+	}
+	if got, want := len(msg), b2log.HEADER_SIZE+proto.Size(pbMsg); got != want {
+		t.Fatalf("b2logMsgGen() length = %d, want %d", got, want)
+	}
+	decoded := &bfe_access_pb3.BfeLog{}
+	if err := proto.Unmarshal(msg[b2log.HEADER_SIZE:], decoded); err != nil {
+		t.Fatalf("decode payload: %v", err)
+	}
+	if !proto.Equal(decoded, pbMsg) {
+		t.Errorf("decoded message differs from input")
 	}
 }

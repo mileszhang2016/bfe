@@ -68,8 +68,8 @@ func TestNewRequest(t *testing.T) {
 	if req.RemoteAddr == nil || req.RemoteAddr.String() != "10.0.0.1:54321" {
 		t.Errorf("RemoteAddr = %v, want 10.0.0.1:54321", req.RemoteAddr)
 	}
-	if req.Context == nil || req.Tags.TagTable == nil {
-		t.Error("Context and Tags.TagTable should be initialized")
+	if req.Context != nil || req.Tags.TagTable != nil {
+		t.Error("Context and Tags.TagTable should be initialized on demand")
 	}
 	if req.IsSse {
 		t.Error("IsSse should be false without an event-stream Accept header")
